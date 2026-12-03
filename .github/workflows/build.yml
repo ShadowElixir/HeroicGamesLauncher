@@ -108,53 +108,6 @@ jobs:
       - name: Clone Upstream Heroic Launcher
         run: git clone https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher.git --recurse-submodules repo
 
-      - name: Apply PR 5620 Changes
-        shell: bash
-        run: |
-          cd repo
-          PY=$(command -v python3 || command -v python)
-          # Anchored edits instead of `git apply`: upstream's ConsoleMode changes too fast for the raw patch.
-          "$PY" - <<'PYEOF'
-          import re, sys
-          def edit(path, fn):
-              s = open(path, encoding='utf-8').read()
-              n = fn(s)
-              if n == s:
-                  sys.exit(f"::error::no change applied to {path}")
-              open(path, 'w', encoding='utf-8').write(n)
-          def sub1(pat, rep, s, flags=0):
-              n, c = re.subn(pat, rep, s, count=1, flags=flags)
-              if c != 1:
-                  sys.exit(f"::error::anchor not found: {pat}")
-              return n
-          C = 'src/frontend/screens/ConsoleMode/'
-          edit('public/locales/en/translation.json', lambda s: sub1(
-              r'("hints": \{[^}]*?"sort": "Sort")(\s*\})',
-              r'\1,\n            "toggle_installed": "Toggle Installed"\2', s, re.S))
-          edit(C+'controller.ts', lambda s: sub1(
-              r'(export const BTN_R2 = 7)', 'export const BTN_L2 = 6\n\\1', s))
-          def scss(s):
-              s = sub1(r'RB, RT,', 'RB, LT, RT,', s)
-              s = s.replace('RB, RT,', 'RB, LT, RT,') if 'RB, RT,' in s else s
-              s = s.replace('R1, R2,', 'R1, L2, R2,')
-              return sub1(r'shoulder-r, trigger-r', 'shoulder-r, trigger-l, trigger-r', s)
-          edit(C+'index.scss', scss)
-          edit(C+'components/ControllerHints/index.tsx', lambda s: sub1(
-              r'(      <div className="hint">\n        <i className="buttonImage trigger-r" />\n        \{t\(\'console\.hints\.sort\')',
-              '      <div className="hint">\n        <i className="buttonImage trigger-l" />\n        {t(\'console.hints.toggle_installed\', \'Toggle Installed\')}\n      </div>\n\\1', s))
-          def tsx(s):
-              s = sub1(r'(  BTN_L1,\n)', r'\1  BTN_L2,\n', s)
-              s = sub1(r'(setFilteringByInstalled\] = useState\()false\)', r'\1true)', s)
-              s = sub1(r'(  useGamepadButtonPress\(BTN_R1, [^\n]*\n)',
-                r'\1  const toggleInstalledGames = useCallback(\n    () => setFilteringByInstalled((v) => !v),\n    []\n  )\n  useGamepadButtonPress(BTN_L2, toggleInstalledGames, idle)\n', s)
-              return s
-          edit(C+'index.tsx', tsx)
-          PYEOF
-          if grep -rIlE '^(<<<<<<<|>>>>>>>) ' src public; then
-            echo "::error::Conflict markers remain after patching"
-            exit 1
-          fi
-
       - name: Install Dependencies & Setup Binaries
         shell: bash
         run: |
@@ -214,8 +167,8 @@ jobs:
         uses: softprops/action-gh-release@master
         with:
           tag_name: ${{ needs.check-commit.outputs.heroic_sha }}
-          name: Patched Heroic (${{ needs.check-commit.outputs.heroic_sha }})
-          body: "Heroic + pr #5620 changes."
+          name: Heroic (${{ needs.check-commit.outputs.heroic_sha }})
+          body: "Heroic built from upstream commit ${{ needs.check-commit.outputs.heroic_sha }}."
           draft: false
           prerelease: false
           make_latest: true
